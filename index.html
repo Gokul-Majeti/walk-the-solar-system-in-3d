@@ -139,8 +139,16 @@ pick=i=>{if(qi>=0&&i>=0){const ok=i===Q[qi][1],note=ok?'Correct. ':'It was '+dat
 base(i);if(i>0){const w=+$('kg').value,a=+$('age').value;let t='';if(w>0)t+=' You would weigh as if '+(w*G[i]).toFixed(1)+' kg on Earth.';if(a>0)t+=' Your age there: '+(a/data[i][4]).toFixed(1)+' years.';info.lastChild.textContent+=t}};
 $('kg').oninput=$('age').oninput=()=>{if(qi<0&&sel>0)pick(sel)};
 function tool(name,fn){const b=document.createElement('button');b.textContent=name;b.onclick=()=>fn(b);nav.prepend(b)}
-let ac;function startSound(){if(!ac){ac=new AudioContext();const v=ac.createGain();v.gain.value=.12;v.connect(ac.destination);[220,329.6,440.5,554.4].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),l=ac.createOscillator(),d=ac.createGain();o.frequency.value=f;g.gain.value=.5;l.frequency.value=.05+i*.03;d.gain.value=.4;l.connect(d);d.connect(g.gain);o.connect(g);g.connect(v);o.start();l.start()})}ac.resume()}
-['pointerup','click','keydown','touchend'].forEach(t=>addEventListener(t,startSound,true));startSound();
+const RATE=22050,N=RATE*4,buf=new DataView(new ArrayBuffer(44+N*2)),str=(o,t)=>[...t].forEach((ch,i)=>buf.setUint8(o+i,ch.charCodeAt(0)));
+str(0,'RIFF');buf.setUint32(4,36+N*2,true);str(8,'WAVEfmt ');[[16,16,4],[20,1,2],[22,1,2],[24,RATE,4],[28,RATE*2,4],[32,2,2],[34,16,2]].forEach(q=>buf['setUint'+q[2]*8](q[0],q[1],true));str(36,'data');buf.setUint32(40,N*2,true);
+for(let n=0;n<N;n++){const t=n/RATE;let a=0;[220,330,440,554].forEach((f,i)=>a+=Math.sin(2*Math.PI*f*t)*(.65+.35*Math.sin(2*Math.PI*.25*(i+1)*t)));buf.setInt16(44+n*2,a/4*.7*32767,true)}
+let ac;
+const hint=document.createElement('div');hint.style.cssText='position:absolute;right:12px;top:45%;font-size:13px;color:#fff;background:#0009;padding:4px 10px;border-radius:99px;pointer-events:none';hint.textContent='Tap anywhere for sound';stage.appendChild(hint);
+function startSound(){try{if(!ac){if(navigator.audioSession)navigator.audioSession.type='playback';
+ac=new(window.AudioContext||window.webkitAudioContext)();const ab=ac.createBuffer(1,N,RATE),d=ab.getChannelData(0);for(let n=0;n<N;n++)d[n]=buf.getInt16(44+n*2,true)/32768;
+const src=ac.createBufferSource();src.buffer=ab;src.loop=true;src.connect(ac.destination);src.start();ac.onstatechange=()=>{if(ac.state==='running')hint.remove()}}
+ac.resume().then(()=>{if(ac.state==='running')hint.remove()})}catch(e){hint.textContent='Sound blocked: '+e.name}}
+['pointerup','click','keydown','touchend'].forEach(t=>addEventListener(t,startSound,true));
 tool('Galaxies',()=>{qi=-1;base(-1);goal=1100;pitch=.9;say('Beyond the solar system','An artist’s view, not to scale: a spiral like our Milky Way, a neighbour like Andromeda and two glowing nebulae.')});
 tool('Quiz',()=>{score=0;qi=0;base(-1);ask()});
 let timer,tourBtn;const stopTour=()=>{clearTimeout(timer);timer=0;tourBtn.textContent='Guided tour'};
