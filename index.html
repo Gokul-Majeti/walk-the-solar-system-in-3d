@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Walk the Solar System in 3D</title>
+<meta name="claude:search" content="An interactive 3D model of the Sun and eight planets. Drag to rotate, zoom, pick a planet to fly to it and read facts, see moons and galaxies, take a quiz, check weight and age on each planet, set a date and change orbit speed. Also a solar system explorer or orrery.">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8eefc;--ink:#14204a;--panel:#ffffffe6;--line:#14204a33;--hi:#3551d6;--on:#fff;box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a1030;--ink:#eef1ff;--panel:#141c48e6;--line:#eef1ff33;--hi:#ffc857;--on:#14204a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a1030;--ink:#eef1ff;--panel:#141c48e6;--line:#eef1ff33;--hi:#ffc857;--on:#14204a;color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif;display:flex;flex-direction:column}
+header{padding:14px 18px 0}
+h1{font:600 clamp(1.2rem,4vw,2rem)/1.2 Unbounded,system-ui,sans-serif;margin:0}
+header p{margin:4px 0 0}
+#stage{flex:1;min-height:0;position:relative;background:#010208}
+canvas{display:block;touch-action:none;cursor:grab}
+#info{position:absolute;left:12px;bottom:8px;width:min(320px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-sizing:border-box}
+#info h2{font:600 1rem Unbounded,system-ui,sans-serif;margin:0 0 4px}
+#info p{margin:0}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 12px}
+button{font:600 14px Figtree,system-ui,sans-serif;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:99px;padding:7px 13px;cursor:pointer;white-space:nowrap}
+button[aria-pressed="true"]{background:var(--hi);color:var(--on)}
+label{display:flex;gap:10px;align-items:center;padding:0 18px 10px}
+input{flex:1;max-width:260px;accent-color:var(--hi)}
+details{padding:0 18px 10px}summary{cursor:pointer;font-weight:600}
+details label{padding:6px 0 0;flex-wrap:wrap}details input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 8px;width:9em;flex:none}
+html:root:root{--bg:#010208;--ink:#f2f5ff;--panel:#10183299;--line:#ffffff24;--hi:#8ea2ff;--on:#080c22;color-scheme:dark}
+body{position:relative;font-size:15px}
+header{position:absolute;z-index:2;left:0;right:0;top:env(safe-area-inset-top,0px);padding:22px clamp(16px,4vw,48px);pointer-events:none;text-shadow:0 2px 12px #000}
+h1{font-size:clamp(1.6rem,5vw,3.4rem);letter-spacing:-.02em;max-width:14ch;background:linear-gradient(100deg,#fff 30%,#9db0ff 70%,#e3a6ff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+header p{max-width:36ch;opacity:.75;margin-top:10px}
+#info{left:clamp(12px,3vw,40px);bottom:14px;padding:16px 20px;border-radius:20px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 12px 40px #0008}
+nav{margin:0 auto;max-width:calc(100% - 24px);box-sizing:border-box;flex:none;gap:6px;padding:7px;background:var(--panel);border:1px solid var(--line);border-radius:99px;scrollbar-width:none}
+button{background:#ffffff0a;border-color:transparent;transition:background .2s}
+button:hover{background:#ffffff22}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--hi);outline-offset:-2px}
+button[aria-pressed="true"],button[aria-pressed="true"]:hover{background:var(--hi)}
+body>label{justify-content:center;padding:10px 18px 4px;opacity:.85}
+details{text-align:center;padding-bottom:12px}details label{justify-content:center}
+</style>
+</head>
+<body>
+<header><h1>Explore our corner of the universe</h1><p>Drag to turn, pinch or scroll to zoom, tap a planet. Sizes and distances are not to scale.</p></header>
+<div id="stage"><div id="info" aria-live="polite"></div></div>
+<nav id="nav"></nav>
+<label>Orbit speed <input id="speed" type="range" min="0" max="4" step="0.1" value="1"></label>
+<details><summary>Your weight, age and date</summary><label>Weight in kg <input id="kg" type="number" min="1" inputmode="decimal"></label><label>Age in years <input id="age" type="number" min="0" inputmode="decimal"></label><label>Planet positions on <input id="date" type="date"></label></details>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const data=[
+['Sun',0xffc43d,4,0,0,'A star holding about 99.8% of the solar system’s mass. Its light takes a little over 8 minutes to reach Earth.'],
+['Mercury',0xa9a29a,.6,7,.24,'The smallest planet and closest to the Sun. A year lasts just 88 Earth days.'],
+['Venus',0xe8b56a,1,10,.62,'The hottest planet, around 465 °C, because its thick atmosphere traps heat. It spins backwards.'],
+['Earth',0x3f8cff,1.05,13.5,1,'The only world known to have life. Liquid water covers about 71% of its surface.'],
+['Mars',0xd9603b,.8,17,1.88,'Home to Olympus Mons, a volcano about two and a half times the height of Everest.'],
+['Jupiter',0xd8a47f,2.6,23,11.86,'The largest planet. Its Great Red Spot is a storm wider than Earth.'],
+['Saturn',0xe6cf8b,2.2,30,29.45,'Its rings are mostly chunks of ice. On average it is less dense than water.'],
+['Uranus',0x7fd6d9,1.6,36,84,'It is tipped about 98°, so it orbits almost lying on its side.'],
+['Neptune',0x4a68e8,1.55,42,164.8,'The farthest planet, with some of the fastest winds measured in the solar system.']];
+const info=document.getElementById('info'),nav=document.getElementById('nav'),stage=document.getElementById('stage');
+let sel=-1,yaw=.6,pitch=.6,dist=80,goal=80,meshes=[],btns=[];
+function pick(i){sel=i;const d=data[i];
+info.innerHTML='<h2>'+(d?d[0]:'Where to?')+'</h2><p>'+(d?d[5]:'Choose the Sun or a planet to fly there.')+'</p>';
+btns.forEach((b,j)=>b.setAttribute('aria-pressed',j-1===i));
+goal=d?d[2]*7+4:(stage.clientWidth<600?120:80);}
+['Whole system',...data.map(d=>d[0])].forEach((n,j)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>pick(j-1);nav.appendChild(b);btns.push(b)});
+pick(-1);dist=goal;
+try{
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));stage.prepend(R.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,1,.1,8000);
+scene.add(new THREE.AmbientLight(0xffffff,.35),new THREE.PointLight(0xffffff,1.2));
+const rnd=()=>Math.random()-.5,tilt=new THREE.Euler(1,0,.5);
+function stars(n,size,op,band){const p=[],col=[],tint=[[1,1,1],[.7,.8,1],[1,.9,.7],[1,.75,.6]];
+for(let i=0;i<n;i++){const v=new THREE.Vector3(rnd(),rnd(),rnd()).normalize();if(band){v.y*=Math.abs(rnd()+rnd())*.35;v.normalize().applyEuler(tilt)}v.multiplyScalar(2800);p.push(v.x,v.y,v.z);col.push(...tint[Math.random()*4|0])}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+scene.add(new THREE.Points(g,new THREE.PointsMaterial({size,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:op,depthWrite:false})))}
+stars(3500,1.3,.8);stars(120,3,1);stars(12000,1,.45,true);
+function glow(rgb,s,op){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba('+rgb+',1)');g.addColorStop(.35,'rgba('+rgb+',.4)');g.addColorStop(1,'rgba('+rgb+',0)');x.fillStyle=g;x.fillRect(0,0,128,128);
+const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false}));sp.scale.set(s,s,1);return sp}
+for(let i=0;i<14;i++){const n=glow(i%2?'90,70,170':'40,100,150',600+Math.random()*800,.13);n.position.set(rnd(),rnd()*.12,rnd()).normalize().applyEuler(tilt).multiplyScalar(2600);scene.add(n)}
+const hash=(x,y,z)=>{const s=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return s-Math.floor(s)},mix=(a,b,t)=>a+(b-a)*t;
+function noise(x,y,z){const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),f=v=>v*v*(3-2*v),u=f(x-X),v=f(y-Y),w=f(z-Z),h=(a,b,c)=>hash(X+a,Y+b,Z+c);
+return mix(mix(mix(h(0,0,0),h(1,0,0),u),mix(h(0,1,0),h(1,1,0),u),v),mix(mix(h(0,0,1),h(1,0,1),u),mix(h(0,1,1),h(1,1,1),u),v),w)}
+const fbm=(x,y,z)=>noise(x,y,z)*.55+noise(x*2,y*2,z*2)*.28+noise(x*4,y*4,z*4)*.17;
+const pal=[['d9480f','ff9f1c','fff0a0'],['5c5752','8f8880','c4bdb3'],['b98a4a','e3bd7c','f5e1b5'],['0b2e6f','1d5fa8','3f7a3a'],['6e2b18','b5522f','e08a5a'],['8c5a3c','d8b08c','f3e6d0'],['a88c5a','d9c089','f2e3b8'],['6fbfc4','8fd8da','b5eaea'],['2a44a8','4266d6','7fa0f0']];
+function tex(i){const W=384,H=192,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H),P=pal[i].map(h=>[0,2,4].map(k=>parseInt(h.substr(k,2),16)));
+for(let py=0;py<H;py++)for(let px=0;px<W;px++){const la=(py/H-.5)*Math.PI,lo=px/W*Math.PI*2,a=Math.cos(la)*Math.cos(lo),b=Math.sin(la),d=Math.cos(la)*Math.sin(lo),n=fbm(a*4+i*9,b*4,d*4);
+let t=(n-.5)*2.2+.5;if(i>4)t=.5+Math.sin(b*(i<7?18:8)+n*(i===5?5:2))*(i<7?.5:.25)+(n-.5)*.5;
+t=Math.max(0,Math.min(1,t))*2;const k=t<1?0:1,f=t-k;let q=[0,1,2].map(j=>mix(P[k][j],P[k+1][j],f));
+if(i===3){q=n>.53?(n>.62?[140,115,75]:P[2]):P[n>.47?1:0];const cl=Math.max(0,fbm(a*6+40,b*11,d*6)-.52)*3;q=q.map(v=>mix(v,255,Math.min(1,cl)));if(Math.abs(b)>.92)q=[240,245,255]}
+if(i===4&&Math.abs(b)>.94)q=[240,235,230];
+im.data.set([...q,255],(py*W+px)*4)}
+x.putImageData(im,0,0);return new THREE.CanvasTexture(c)}
+data.forEach((d,i)=>{
+const m=new THREE.Mesh(new THREE.SphereGeometry(d[2],32,24),i?new THREE.MeshStandardMaterial({map:tex(i),roughness:1}):new THREE.MeshBasicMaterial({map:tex(i)}));
+if(!i)m.add(glow('255,170,60',17,.9),glow('255,120,30',34,.45));
+if(i===3)m.add(glow('80,160,255',3,.5));
+m.userData={i,a:i*2.1};scene.add(m);meshes.push(m);
+if(i){const c=[];for(let k=0;k<=128;k++){const a=k/128*Math.PI*2;c.push(new THREE.Vector3(Math.cos(a)*d[3],0,Math.sin(a)*d[3]))}
+scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(c),new THREE.LineBasicMaterial({color:0x7c8ac8,transparent:true,opacity:.4})))}
+if(d[0]==='Saturn')[[2.5,2.9,.3],[2.95,3.7,.9],[3.82,4.3,.6]].forEach(q=>{const r=new THREE.Mesh(new THREE.RingGeometry(q[0],q[1],96),new THREE.MeshBasicMaterial({color:0xd8c494,side:2,transparent:true,opacity:q[2]}));r.rotation.x=-1.2;m.add(r)});
+});
+const c=R.domElement,ptr=new Map();let moved=0,gap=0;
+const clamp=v=>Math.max(6,Math.min(1400,v));
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);ptr.set(e.pointerId,e);if(ptr.size===1)moved=0;gap=0};
+c.onpointermove=e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p.clientX,dy=e.clientY-p.clientY;ptr.set(e.pointerId,e);moved+=Math.abs(dx)+Math.abs(dy);
+if(ptr.size===2){const[a,b]=[...ptr.values()],g=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(gap)goal=clamp(goal*gap/g);gap=g}
+else{yaw+=dx*.006;pitch=Math.max(-1.4,Math.min(1.4,pitch+dy*.006))}};
+c.onpointerup=c.onpointercancel=e=>{ptr.delete(e.pointerId);gap=0;if(e.type==='pointerup'&&moved<6){
+const b=c.getBoundingClientRect(),ray=new THREE.Raycaster();
+ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam);
+tap(e.clientX-b.left,e.clientY-b.top,b)}};
+c.addEventListener('wheel',e=>{e.preventDefault();goal=clamp(goal*(e.deltaY>0?1.1:.9))},{passive:false});
+function size(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.getElementById('speed').value=0;
+const look=new THREE.Vector3(),zero=new THREE.Vector3(),clock=new THREE.Clock();
+const moons=[];[[3,.28,1.9,1.2,0xbbbbbb],[5,.3,3.4,2.2,0xe8d060],[5,.26,4.1,1.6,0xd8d0c0],[5,.42,5,1.1,0xa89c8c],[5,.38,6,.7,0x706860]].forEach(q=>{const g=new THREE.Group(),m=new THREE.Mesh(new THREE.SphereGeometry(q[1],16,12),new THREE.MeshStandardMaterial({color:q[4]}));m.position.x=q[2];g.add(m);meshes[q[0]].add(g);moons.push([g,q[3]])});
+function cloud(n,f,color,size){const p=[];for(let i=0;i<n;i++)p.push(...f(i));const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));return new THREE.Points(g,new THREE.PointsMaterial({color,size,sizeAttenuation:false,transparent:true,opacity:.8,depthWrite:false}))}
+const belt=cloud(1800,()=>{const a=Math.random()*7,r=19+Math.random()*1.4;return[Math.cos(a)*r,rnd()*.7,Math.sin(a)*r]},0x9c8f80,1.5);scene.add(belt);
+const deep=new THREE.Group();scene.add(deep);
+function galaxy(n,R,x,y,z,color){const g=cloud(n,i=>{const r=Math.pow(Math.random(),1.4)*R,a=(i%4)*Math.PI/2+r/R*5+rnd()*.7;return[Math.cos(a)*r+rnd()*25,rnd()*R*.05,Math.sin(a)*r+rnd()*25]},color,1.4);g.add(glow('255,225,180',R*.5,.8));g.position.set(x,y,z);deep.add(g)}
+galaxy(9000,420,-230,-40,0,0xaabfff);galaxy(4000,260,800,250,-750,0xd8c8ff);
+[['255,90,140',-650,120,420],['80,200,190',450,-200,600]].forEach(q=>{const n=glow(q[0],260,.6);n.position.set(q[1],q[2],q[3]);deep.add(n)});
+const L=[0,252.25,181.98,100.46,355.45,34.4,49.94,313.23,304.88],$=id=>document.getElementById(id);
+function setDate(v){const years=(new Date(v)-Date.UTC(2000,0,1,12))/31557600000;if(isNaN(years))return;meshes.forEach((m,i)=>{if(i)m.userData.a=(L[i]+360*years/data[i][4])*Math.PI/180})}
+$('date').value=new Date().toISOString().slice(0,10);setDate($('date').value);
+$('date').onchange=e=>{$('speed').value=0;setDate(e.target.value)};
+document.querySelector('details').ontoggle=()=>dispatchEvent(new Event('resize'));
+const G=[0,.38,.91,1,.38,2.53,1.07,.89,1.14],Q=[['Which planet is the hottest?',2],['Which planet is the largest?',5],['Which planet spins tipped on its side?',7],['Where is Olympus Mons?',4],['Which planet has the shortest year?',1],['Which planet is farthest from the Sun?',8],['Which planet would float in water?',6],['Which object holds most of the mass?',0]];
+let qi=-1,score=0;const base=pick,say=(h,p)=>info.innerHTML='<h2>'+h+'</h2><p>'+p+'</p>';
+const ask=note=>say('Question '+(qi+1)+' of '+Q.length,(note||'')+Q[qi][0]+' Tap it in space or below.');
+pick=i=>{if(qi>=0&&i>=0){const ok=i===Q[qi][1],note=ok?'Correct. ':'It was '+data[Q[qi][1]][0]+'. ';if(ok)score++;base(i);qi++;if(qi<Q.length)ask(note);else{say('You scored '+score+' of '+Q.length,note+'Press Quiz to play again.');qi=-1}return}
+base(i);if(i>0){const w=+$('kg').value,a=+$('age').value;let t='';if(w>0)t+=' You would weigh as if '+(w*G[i]).toFixed(1)+' kg on Earth.';if(a>0)t+=' Your age there: '+(a/data[i][4]).toFixed(1)+' years.';info.lastChild.textContent+=t}};
+$('kg').oninput=$('age').oninput=()=>{if(qi<0&&sel>0)pick(sel)};
+function tool(name,fn){const b=document.createElement('button');b.textContent=name;b.onclick=()=>fn(b);nav.prepend(b)}
+let ac,on=false;tool('Sound off',b=>{if(!ac){ac=new AudioContext();const v=ac.createGain();v.gain.value=.04;v.connect(ac.destination);[55,82.4,110.3,164.8].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),l=ac.createOscillator(),d=ac.createGain();o.frequency.value=f;g.gain.value=.5;l.frequency.value=.05+i*.03;d.gain.value=.4;l.connect(d);d.connect(g.gain);o.connect(g);g.connect(v);o.start();l.start()})}on=!on;on?ac.resume():ac.suspend();b.textContent=on?'Sound on':'Sound off'});
+tool('Galaxies',()=>{qi=-1;base(-1);goal=1100;pitch=.9;say('Beyond the solar system','An artist’s view, not to scale: a spiral like our Milky Way, a neighbour like Andromeda and two glowing nebulae.')});
+tool('Quiz',()=>{score=0;qi=0;base(-1);ask()});
+let timer,tourBtn;const stopTour=()=>{clearTimeout(timer);timer=0;tourBtn.textContent='Guided tour'};
+tool('Guided tour',b=>{if(timer)return stopTour();qi=-1;b.textContent='Stop tour';let i=0;(function step(){if(i<data.length){pick(i++);timer=setTimeout(step,7000)}else{pick(-1);stopTour()}})()});
+tourBtn=nav.firstChild;
+[nav,stage].forEach(el=>['pointerdown','click','wheel'].forEach(t=>el.addEventListener(t,e=>{if(timer&&e.target!==tourBtn)stopTour()},true)));
+const named=meshes.map((o,i)=>({o,n:data[i][0],i}));
+[['Moon','Earth’s only natural moon.'],['Io','A moon of Jupiter and the most volcanic world known.'],['Europa','A moon of Jupiter with an ocean thought to lie under its ice.'],['Ganymede','The largest moon in the solar system.'],['Callisto','A heavily cratered moon of Jupiter.']].forEach((q,i)=>named.push({o:moons[i][0].children[0],n:q[0],f:q[1]}));
+[['Sirius','185,205,255',-55,14,-20,'The brightest star in the night sky, about 8.6 light years away.'],['Canopus','255,245,210',48,-18,-35,'The second brightest star in the night sky.'],['Vega','200,220,255',20,30,-50,'A bright blue-white star about 25 light years away.'],['Betelgeuse','255,140,90',-35,-16,42,'A red supergiant in Orion.'],['Rigel','150,190,255',52,12,30,'A blue supergiant in Orion.'],['Polaris','255,235,190',0,48,-18,'The North Star, close to the sky’s north pole.']].forEach(q=>{const o=glow(q[1],4,1);o.position.set(q[2],q[3],q[4]);scene.add(o);named.push({o,n:q[0],f:q[5]})});
+[['Milky Way','Our home galaxy. The Sun sits in one of its spiral arms.'],['Andromeda','The nearest large galaxy, about 2.5 million light years away.']].forEach((q,i)=>named.push({o:deep.children[i].children[1],n:q[0],f:q[1],far:1}));
+[['Orion Nebula','A cloud of gas and dust where new stars are forming.'],['Carina Nebula','A vast star-forming region in the southern sky.']].forEach((q,i)=>named.push({o:deep.children[i+2],n:q[0],f:q[1],far:1}));
+const tag=document.createElement('div');tag.style.cssText='position:absolute;display:none;transform:translate(-50%,-160%);background:#fff;color:#080c22;font-weight:600;padding:3px 12px;border-radius:99px;pointer-events:none;white-space:nowrap';stage.appendChild(tag);
+let tagged;const v=new THREE.Vector3();
+function screen(t,w,h){t.o.getWorldPosition(v).project(cam);return v.z<1?[(v.x+1)*w/2,(1-v.y)*h/2]:null}
+function tap(x,y,b){let best,min=32;named.forEach(t=>{if(t.far&&!deep.visible)return;const p=screen(t,b.width,b.height);if(!p)return;const d=Math.hypot(p[0]-x,p[1]-y);if(d<min){min=d;best=t}});
+if(!best)return;tagged=best;tag.textContent=best.n;if(best.i!==undefined)pick(best.i);else if(qi<0)say(best.n,best.f)}
+function follow(){const p=tagged&&(!tagged.far||deep.visible)&&screen(tagged,stage.clientWidth,stage.clientHeight);tag.style.display=p?'block':'none';if(p){tag.style.left=p[0]+'px';tag.style.top=p[1]+'px'}}
+nav.addEventListener('click',()=>tagged=null);
+(function tick(){
+const dt=Math.min(clock.getDelta(),.05),s=+document.getElementById('speed').value;
+meshes.forEach((m,i)=>{if(!i)return;const d=data[i];m.userData.a+=dt*s*.35/Math.sqrt(d[4]);m.position.set(Math.cos(m.userData.a)*d[3],0,-Math.sin(m.userData.a)*d[3]);m.rotation.y+=dt*s});
+moons.forEach(q=>q[0].rotation.y+=dt*s*q[1]);belt.rotation.y+=dt*s*.03;deep.visible=dist>220;follow();
+look.lerp(sel<0?zero:meshes[sel].position,.08);dist+=(goal-dist)*.08;
+cam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(dist).add(look);
+cam.lookAt(look);R.render(scene,cam);requestAnimationFrame(tick)})();
+}catch(e){stage.insertAdjacentHTML('afterbegin','<p style="padding:18px">The 3D view could not start in this browser. The planet buttons below still show the facts.</p>')}
+</script>
+</body>
+</html>
